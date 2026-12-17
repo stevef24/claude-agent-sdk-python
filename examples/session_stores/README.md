@@ -213,22 +213,29 @@ pip install claude-agent-sdk redis
 ### Usage
 
 ```python
-import redis.asyncio as redis
-from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, query
+import asyncio
 
+import redis.asyncio as redis
+
+from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, query
 from redis_session_store import RedisSessionStore
 
-store = RedisSessionStore(
-    client=redis.Redis(host="localhost", port=6379, decode_responses=True),
-    prefix="transcripts",
-)
 
-async for message in query(
-    prompt="Hello!",
-    options=ClaudeAgentOptions(session_store=store),
-):
-    if isinstance(message, ResultMessage) and message.subtype == "success":
-        print(message.result)
+async def main() -> None:
+    async with redis.Redis(
+        host="localhost", port=6379, decode_responses=True
+    ) as client:
+        store = RedisSessionStore(client=client, prefix="transcripts")
+
+        async for message in query(
+            prompt="Hello!",
+            options=ClaudeAgentOptions(session_store=store),
+        ):
+            if isinstance(message, ResultMessage) and message.subtype == "success":
+                print(message.result)
+
+
+asyncio.run(main())
 ```
 
 The client **must** be created with `decode_responses=True` — the adapter
@@ -260,6 +267,8 @@ Local-disk transcripts under `CLAUDE_CONFIG_DIR` are swept independently by the
 CLI's `cleanupPeriodDays` setting.
 
 ### Resume from Redis
+
+Inside `main()`, while the Redis client is still open, replace the `query()` loop with:
 
 ```python
 async for message in query(
@@ -314,21 +323,28 @@ pip install claude-agent-sdk asyncpg
 ### Usage
 
 ```python
-import asyncpg
-from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, query
+import asyncio
 
+import asyncpg
+
+from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, query
 from postgres_session_store import PostgresSessionStore
 
-pool = await asyncpg.create_pool("postgresql://...")
-store = PostgresSessionStore(pool=pool)
-await store.create_schema()  # idempotent CREATE TABLE IF NOT EXISTS
 
-async for message in query(
-    prompt="Hello!",
-    options=ClaudeAgentOptions(session_store=store),
-):
-    if isinstance(message, ResultMessage) and message.subtype == "success":
-        print(message.result)
+async def main() -> None:
+    async with asyncpg.create_pool("postgresql://...") as pool:
+        store = PostgresSessionStore(pool=pool)
+        await store.create_schema()  # idempotent CREATE TABLE IF NOT EXISTS
+
+        async for message in query(
+            prompt="Hello!",
+            options=ClaudeAgentOptions(session_store=store),
+        ):
+            if isinstance(message, ResultMessage) and message.subtype == "success":
+                print(message.result)
+
+
+asyncio.run(main())
 ```
 
 ### Schema
@@ -383,6 +399,8 @@ Local-disk transcripts under `CLAUDE_CONFIG_DIR` are swept independently by the
 CLI's `cleanupPeriodDays` setting.
 
 ### Resume from Postgres
+
+Inside `main()`, while the pool is still open, replace the `query()` loop with:
 
 ```python
 async for message in query(
